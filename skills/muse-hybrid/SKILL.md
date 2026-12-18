@@ -10,7 +10,7 @@ description: Download Instagram posts logged out, from a Muse export JSON file o
 - a **Muse export** (JSON): the post list, in save order, with top comments written by Muse. Captions and media come from Instagram, comments from the file.
 - **post links**: no comments (they need a login), so the `.txt` has an empty comment list.
 
-Paths are relative to the repo root `d:\ProjStuff\instaloader`. See also [AGENTS.md](../../../AGENTS.md).
+Paths are relative to the repo root `d:\ProjStuff\instaloader`. See also [AGENTS.md](../../AGENTS.md).
 
 ## Never
 

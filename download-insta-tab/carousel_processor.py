@@ -195,7 +195,7 @@ def _run_ffmpeg(cmd: list[str]) -> None:
         ) from exc
 
 
-def _get_video_duration(path: Path) -> float:
+def get_video_duration(path: Path) -> float:
     try:
         result = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -222,6 +222,20 @@ def _has_audio(path: Path) -> bool:
 # ── Video concatenation ────────────────────────────────────────────────────
 
 STILL_SECONDS = 3.0  # how long a photo stays on screen inside a video sequence
+SKIPPED_LONG_SUFFIX = ".skipped-long"  # marker: a post kept raw because it is over the length limit
+
+
+def over_limit(seconds: float, limit: float) -> bool:
+    """True when a limit is set (> 0) and the length is over it. A limit of 0 turns the check off."""
+    return bool(limit) and seconds > limit
+
+
+def write_skipped_long(target_dir: Path, owner: str, shortcode: str, seconds: float, limit: float) -> Path:
+    """Record that a post was kept raw because it is longer than the limit, so re-runs count it as done."""
+    marker = target_dir / f"{owner}_{shortcode}{SKIPPED_LONG_SUFFIX}"
+    marker.write_text(f"{seconds:.0f}s is over the {limit:.0f}s limit; raw file kept, no caption graphic\n",
+                      encoding="utf-8")
+    return marker
 
 
 def _build_sequence(slides: list[SlideInfo], out_path: Path, cell_size: int = 640) -> Path:
@@ -233,7 +247,7 @@ def _build_sequence(slides: list[SlideInfo], out_path: Path, cell_size: int = 64
     for i, slide in enumerate(slides):
         if slide.is_video:
             inputs += ["-i", str(slide.path)]
-            length = _get_video_duration(slide.path)
+            length = get_video_duration(slide.path)
         else:
             inputs += ["-loop", "1", "-t", f"{STILL_SECONDS}", "-i", str(slide.path)]
             length = STILL_SECONDS
@@ -312,6 +326,7 @@ def process_carousel_files(
     keep_slides: bool = False,
     move_to: Path = None,
     delete_originals: bool = False,
+    max_seconds: float = 0,
 ) -> "Path | None":
     """
     Process a set of carousel slide files into a composite output.
@@ -339,6 +354,14 @@ def process_carousel_files(
         return None
 
     has_videos = any(s.is_video for s in slides)
+
+    if has_videos and max_seconds:
+        sequence_seconds = sum(get_video_duration(s.path) if s.is_video else STILL_SECONDS for s in slides)
+        if over_limit(sequence_seconds, max_seconds):
+            logger.warning(f"Carousel {shortcode}: {sequence_seconds:.0f}s is over the {max_seconds:.0f}s limit; "
+                           "slides kept, no sequence built")
+            write_skipped_long(target_dir, owner_username, shortcode, sequence_seconds, max_seconds)
+            return None
 
     # ffmpeg check for video/mixed
     if has_videos and not _check_ffmpeg():
@@ -427,6 +450,7 @@ def process_carousel(
     make_graphic: bool = True,
     move_to: Path = None,
     delete_originals: bool = False,
+    max_seconds: float = 0,
 ) -> "Path | None":
     """
     Post-process a carousel instaloader Post.
@@ -479,6 +503,7 @@ def process_carousel(
         keep_slides=False,
         move_to=move_to,
         delete_originals=delete_originals,
+        max_seconds=max_seconds,
     )
 
 

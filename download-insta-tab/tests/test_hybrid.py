@@ -233,3 +233,8 @@ def test_ask_options_reprompts_on_an_unclear_answer():
     result = hybrid.ask_options(opts(), input_fn=lambda _p: next(answers), output=out.append)
     assert any("Please answer" in m for m in out)
     assert result.delete_originals is False
+
+
+def test_length_limit_from_options_reaches_the_pipeline_settings(tmp_path):
+    settings = hybrid._settings(tmp_path, RunOptions(max_process_seconds=60))
+    assert settings.max_process_seconds == 60

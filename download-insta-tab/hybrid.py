@@ -50,6 +50,7 @@ class RunOptions:
     max_batch: int = 25
     daily_cap: int = 60
     cooldown_minutes: int = 120
+    max_process_seconds: float = 180.0  # longer videos keep their raw file only
     dry_run: bool = False
     unsave_scope: str = "saved"
 
@@ -86,7 +87,8 @@ def _settings(output_dir: Path, options: RunOptions) -> Settings:
     return Settings(output_dir=output_dir, skip_collage=options.skip_collage, skip_graphic=options.skip_graphic,
                     delete_originals=options.delete_originals, post_delay=options.post_delay,
                     max_batch=options.max_batch, daily_cap=options.daily_cap,
-                    cooldown_seconds=options.cooldown_minutes * 60)
+                    cooldown_seconds=options.cooldown_minutes * 60,
+                    max_process_seconds=options.max_process_seconds)
 
 
 def plan(export: Export, *, output_dir: Path, options: RunOptions) -> dict[str, Any]:
@@ -244,7 +246,7 @@ def _config() -> dict[str, Any]:
 
 def _config_options() -> dict[str, Any]:
     config = _config()
-    keys = ("max_batch", "daily_cap", "cooldown_minutes", "post_delay")
+    keys = ("max_batch", "daily_cap", "cooldown_minutes", "post_delay", "max_process_seconds")
     tuned = {k: config[k] for k in keys if k in config}
     if "post_delay" in tuned:
         tuned["post_delay"] = tuple(tuned["post_delay"])

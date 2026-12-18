@@ -113,6 +113,7 @@ class Settings:
     daily_cap: int = 100                           # most posts downloaded per rolling 24h (0 = off)
     cooldown_seconds: int = 120 * 60               # refuse downloads this long after Instagram pushes back
     max_consecutive_failures: int = 2              # stop (and cool down) after this many failed posts in a row
+    max_process_seconds: float = 180.0             # longer videos keep their raw file, no graphic/collage (0 = no limit)
 
 
 @dataclass(frozen=True)
@@ -257,6 +258,8 @@ class Downloader:
             return []
 
         def has_output(code: str) -> bool:
+            if any(f"_{code}{carousel_processor.SKIPPED_LONG_SUFFIX}" in n for n in names):
+                return True  # kept raw on purpose: over the length limit
             if need_snapshot:
                 snaps = (f"_{code}_snapshot.", f"_{code}_carousel_snapshot.")
                 return any(snap in n for n in names for snap in snaps)
@@ -296,6 +299,16 @@ class Downloader:
         except OSError as exc:
             print(f"  [meta] Could not write {txt_path.name}: {exc}", file=sys.stderr)
 
+    def _seconds_if_too_long(self, media: Path, ext: str) -> float | None:
+        """The video's length when it is over the limit, else None. Photos and failed probes never skip."""
+        if ext not in (".mp4", ".mov") or not self.settings.max_process_seconds:
+            return None
+        try:
+            seconds = carousel_processor.get_video_duration(media)
+        except carousel_processor.CarouselProcessingError:
+            return None
+        return seconds if carousel_processor.over_limit(seconds, self.settings.max_process_seconds) else None
+
     def _snapshot(self, post, target_dir: Path) -> None:
         """Non-fatal: find the downloaded file and append a caption graphic."""
         s = self.settings
@@ -309,6 +322,13 @@ class Downloader:
             candidate = target_dir / f"{stem}{ext}"
             if not candidate.exists():
                 continue
+            seconds = self._seconds_if_too_long(candidate, ext)
+            if seconds is not None:
+                print(f"  [long] {seconds / 60:.1f} min is over the {s.max_process_seconds / 60:.0f} min limit: "
+                      f"raw file kept, no caption graphic")
+                carousel_processor.write_skipped_long(target_dir, post.owner_username, post.shortcode,
+                                                      seconds, s.max_process_seconds)
+                return
             snap_suffix = ".mp4" if ext in (".mp4", ".mov") else ".jpg"
             try:
                 result = caption_graphic.create_snapshot(candidate, txt_path,
@@ -338,6 +358,7 @@ class Downloader:
                 make_collage=not s.skip_collage,
                 make_graphic=not s.skip_graphic,
                 delete_originals=s.delete_originals,
+                max_seconds=s.max_process_seconds,
             )
             if result:
                 print(f"  Carousel: {result.name}")
