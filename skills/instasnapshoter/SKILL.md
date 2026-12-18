@@ -3,14 +3,32 @@ name: instasnapshoter
 description: Archive Instagram saved posts, logged out. Reads a Muse export JSON or a list of post links, downloads the posts, builds caption snapshots, carousel collages and sequence videos, and produces the unsave prompt to paste back into Muse. Use when the user has a Muse export, gives Instagram post links to save, asks to run the Muse pipeline or export, asks to format or snapshot saved posts, or asks to unsave them.
 ---
 
-# Muse hybrid pipeline
+# Instasnapshoter
+
+Archive Instagram saved posts: download them logged out, format them, then produce the unsave prompt.
+
+## Inputs: take what the user gives
+
+Accept any mix. Decide, then run. Ask only for something that is missing.
+
+| The user gives | Do |
+|---|---|
+| A Muse export JSON (a path, or a file in Downloads or Drive) | Check, dry run, ask options, run |
+| Instagram post, reel or tv links | `links` with a collection name (ask, or use "Links"), ask options, run |
+| An export and links | Run the export, then the links as a second run with its own collection name |
+| Options in words ("keep originals", "raw only", "unsave from the collection") | Map them to flags and ask only the questions still open |
+| "Just check it" | Check only |
+| Nothing usable | Ask for the file or the links |
+
+Only post, reel and tv links work. Any other link (a profile, a hashtag) makes `links` exit 2; say so and ask for post links.
+
 
 `download-insta-tab/hybrid.py` downloads Instagram posts **logged out**: no session cookie is read, passed or sent. It takes one of two inputs:
 
 - a **Muse export** (JSON): the post list, in save order, with top comments written by Muse. Captions and media come from Instagram, comments from the file.
 - **post links**: no comments (they need a login), so the `.txt` has an empty comment list.
 
-Paths are relative to the repo root `d:\ProjStuff\instaloader`. See also [AGENTS.md](../../AGENTS.md).
+Run every command from the repo root (the folder that holds `download-insta-tab/` and `skills/`). All paths below are relative to it. See also [AGENTS.md](../../AGENTS.md).
 
 ## Never
 
