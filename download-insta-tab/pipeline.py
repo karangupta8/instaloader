@@ -34,6 +34,7 @@ import instaloader
 
 import caption_graphic
 import carousel_processor
+from atomic_output import is_partial
 
 MEDIA_EXTS = (".jpg", ".jpeg", ".webp", ".mp4", ".mov")
 DEFAULT_FILENAME_PATTERN = "{owner_username}_{shortcode}"
@@ -252,7 +253,7 @@ class Downloader:
         try:
             for sub in s.output_dir.iterdir():
                 if sub.is_dir():
-                    names.extend(p.name for p in sub.iterdir() if p.is_file())
+                    names.extend(p.name for p in sub.iterdir() if p.is_file() and not is_partial(p.name))
         except OSError as exc:
             print(f"  [check] Could not scan {s.output_dir}: {exc}", file=sys.stderr)
             return []

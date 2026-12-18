@@ -21,6 +21,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from atomic_output import partial_output
+
 logger = logging.getLogger(__name__)
 
 # ── Errors ──────────────────────────────────────────────────────────────────
@@ -375,7 +377,9 @@ def process_carousel_files(
             if out_path.exists():
                 return out_path
             try:
-                result = _build_image_collage(image_slides, out_path, cell_size)
+                with partial_output(out_path) as temp:
+                    _build_image_collage(image_slides, temp, cell_size)
+                result = out_path
                 _retire_slides(image_slides, keep_slides=keep_slides, move_to=move_to)
                 _rename_companion_txt(target_dir, shortcode, result)
                 return _apply_graphic(result, make_graphic, delete_originals)
@@ -391,12 +395,16 @@ def process_carousel_files(
         # Photos only: a collage grid
         if out_path_jpg.exists():
             return out_path_jpg
-        composite = _build_image_collage(slides, out_path_jpg, cell_size)
+        with partial_output(out_path_jpg) as temp:
+            _build_image_collage(slides, temp, cell_size)
+        composite = out_path_jpg
     else:
         # Any video (video-only or mixed): one sequence with each clip's own sound
         if out_path_mp4.exists():
             return out_path_mp4
-        composite = _build_sequence(slides, out_path_mp4, cell_size)
+        with partial_output(out_path_mp4) as temp:
+            _build_sequence(slides, temp, cell_size)
+        composite = out_path_mp4
 
     _retire_slides(slides, keep_slides=keep_slides, move_to=move_to)
     _rename_companion_txt(target_dir, shortcode, composite)

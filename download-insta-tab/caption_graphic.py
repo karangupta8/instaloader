@@ -14,6 +14,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from atomic_output import partial_output
+
 logger = logging.getLogger(__name__)
 
 # ── Color palette (Instagram UI) ────────────────────────────────────────────
@@ -480,11 +482,14 @@ def create_snapshot(media_path: Path, txt_path: Path, out_path: Path) -> "Path |
     suffix = media_path.suffix.lower()
 
     if suffix in IMAGE_EXTS:
-        return append_panel_to_image(media_path, txt_path, out_path)
+        with partial_output(out_path) as temp:
+            append_panel_to_image(media_path, txt_path, temp)
     elif suffix in VIDEO_EXTS:
-        return append_panel_to_video(media_path, txt_path, out_path)
+        with partial_output(out_path) as temp:
+            append_panel_to_video(media_path, txt_path, temp)
     else:
         raise CaptionGraphicError(f"Unsupported media type: {suffix}")
+    return out_path
 
 
 # ── Directory processing (used by the CLI below and by postprocess.py) ──────────
