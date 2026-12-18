@@ -58,7 +58,7 @@ def test_authenticate_applies_browser_identity_to_www_requests_only():
     for other in ("https://i.instagram.com/api/v1/x", "https://scontent.cdninstagram.com/a.jpg"):
         headers = prepare(other)
         assert "sec-fetch-site" not in headers and "sec-ch-ua" not in headers
-    assert loader.context.user_id == 123456
+    assert loader.context.user_id == "123456"
 
 
 def test_authenticate_without_browser_identity_keeps_instaloader_defaults():

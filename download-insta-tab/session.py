@@ -86,10 +86,16 @@ def authenticate(loader, sessionid: str, csrftoken: str, user_agent: str | None 
 
     Raises ValueError if the cookies are invalid/expired or malformed.
     """
+    # instaloader >= 4.16 derives context.user_id from the ds_user_id cookie (the iPhone comments
+    # endpoint needs it as "ig-intended-user-id", else Instagram answers a generic "fail"). The
+    # extension usually forwards ds_user_id, but the sessionid is authoritative, so parse it from there.
+    user_id = user_id_from_sessionid(sessionid)
+    if user_id is None:
+        raise ValueError("Could not parse a user id out of the sessionid; make sure the full cookie value was used.")
     if user_agent:
         loader.context.user_agent = user_agent
     loader.context.load_session("unknown", {**(device_cookies or {}), "sessionid": sessionid,
-                                            "csrftoken": csrftoken})
+                                            "csrftoken": csrftoken, "ds_user_id": str(user_id)})
     # No public API for per-request headers; the context's session is what load_session() just built.
     install_browser_headers(loader.context._session, client_headers or {})  # pylint: disable=protected-access
 
@@ -98,12 +104,4 @@ def authenticate(loader, sessionid: str, csrftoken: str, user_agent: str | None 
         raise ValueError("Session cookies are invalid or expired. Log in again in Chrome and retry.")
 
     loader.context.username = username
-    # login() normally sets this from Instagram's response; load_session() (raw cookies) doesn't,
-    # so the iPhone comments endpoint (used for posts with many comments) sends "ig-intended-user-id: None"
-    # and Instagram rejects it with a generic "fail" response. Parse it from the sessionid cookie instead
-    # of querying the profile endpoint, which is a separate call that gets rate-limited (429) quickly.
-    user_id = user_id_from_sessionid(sessionid)
-    if user_id is None:
-        raise ValueError("Could not parse a user id out of the sessionid; make sure the full cookie value was used.")
-    loader.context.user_id = user_id
     return username
