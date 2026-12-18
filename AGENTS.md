@@ -9,7 +9,7 @@ Instructions for any AI coding agent working in this repository. Claude Code als
   - `hybrid.py`: downloads Instagram posts **logged out** from a Muse export JSON or from post links.
   - `muse_export.py`: validates the export file.
   - `pipeline.py`, `caption_graphic.py`, `carousel_processor.py`: the shared download, snapshot and collage code.
-- **.claude/skills/muse-hybrid/**: the skill that drives `hybrid.py` step by step.
+- **skills/instasnapshoter/**: the skill that drives `hybrid.py` step by step (download, format, unsave).
 - **download-insta-tab/docs/**: the feasibility study, the Muse export prompt, the flow diagram, and [agent-prompt.md](download-insta-tab/docs/agent-prompt.md) (a prompt to give an agent).
 
 ## Hard rules

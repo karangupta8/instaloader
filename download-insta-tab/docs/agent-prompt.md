@@ -6,7 +6,7 @@ Paste this into Claude Code (or another agent) opened in `d:\ProjStuff\instaload
 
 ```
 You are working in the repo at d:\ProjStuff\instaloader. Read AGENTS.md first, then use the
-muse-hybrid skill (.claude/skills/muse-hybrid/SKILL.md) to download my Instagram posts.
+instasnapshoter skill (skills/instasnapshoter/SKILL.md) to download my Instagram posts.
 
 Rules:
 - Download logged out only. Never pass or read a session cookie. hybrid.py refuses a loader with a login.

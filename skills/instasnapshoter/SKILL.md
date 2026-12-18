@@ -1,6 +1,6 @@
 ---
-name: muse-hybrid
-description: Download Instagram posts logged out, from a Muse export JSON file or from a list of post links, then produce the unsave prompt to paste back into Muse. Use when the user has a muse-export JSON, gives Instagram post links to save, asks to run the Muse pipeline, export or unsave saved posts, or asks to check an export.
+name: instasnapshoter
+description: Archive Instagram saved posts, logged out. Reads a Muse export JSON or a list of post links, downloads the posts, builds caption snapshots, carousel collages and sequence videos, and produces the unsave prompt to paste back into Muse. Use when the user has a Muse export, gives Instagram post links to save, asks to run the Muse pipeline or export, asks to format or snapshot saved posts, or asks to unsave them.
 ---
 
 # Muse hybrid pipeline
