@@ -59,6 +59,11 @@ class RequestRefused(Exception):
     """A request rejected up front: bad input, cooldown, batch cap or daily cap."""
 
 
+class PostUnavailable(Exception):
+    """One post can't be fetched without a login (private, age-gated). Skip it; it says nothing
+    about the account or about throttling, so it neither stops the batch nor counts as a failure."""
+
+
 # HTTP status codes instaloader should abort on immediately instead of retrying: 401 is Instagram's
 # "Please wait a few minutes before you try again" soft block, 429 is rate limiting. Retrying either
 # only adds more requests to an account that is already being throttled.
@@ -81,7 +86,7 @@ def is_stop_error(exc: BaseException | None) -> bool:
     message carries a stop marker (401 "please wait", login_required, a challenge...), at any
     level of the __cause__ chain (instaloader re-raises exhausted retries as a plain ConnectionException)."""
     for _ in range(5):
-        if exc is None:
+        if exc is None or isinstance(exc, PostUnavailable):  # a per-post skip, even if it wraps a login error
             return False
         if isinstance(exc, STOP_ERRORS):
             return True
@@ -112,9 +117,11 @@ class Settings:
 
 @dataclass(frozen=True)
 class PostRef:
-    """A post to process: its shortcode is known up front, so the on-disk check costs no request."""
+    """A post to process: its shortcode is known up front, so the on-disk check costs no request.
+    `comments`, when given (a Muse export), are written instead of fetching them, which needs a login."""
     shortcode: str
     fetch: Callable[[], Any]
+    comments: tuple[dict, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -259,8 +266,9 @@ class Downloader:
 
     # ── Per-post steps ───────────────────────────────────────────────────────
 
-    def _save_metadata(self, post, txt_path: Path) -> None:
-        """Write username, caption and top 5 comments as JSON to txt_path."""
+    @staticmethod
+    def _fetch_comments(post) -> list[dict]:
+        """The top 5 comments from instaloader (needs a login). Stop errors are re-raised."""
         top_comments = []
         try:
             for comment in itertools.islice(post.get_comments(), 5):
@@ -274,6 +282,12 @@ class Downloader:
             if is_stop_error(exc):
                 raise  # the comments endpoint is the most tightly limited one; honour its pushback
             print(f"  [meta] Could not fetch comments: {exc}", file=sys.stderr)
+        return top_comments
+
+    def _save_metadata(self, post, txt_path: Path, comments: tuple[dict, ...] | None = None) -> None:
+        """Write username, caption and top comments as JSON to txt_path. Comments from a Muse export
+        are used as given; otherwise they are fetched."""
+        top_comments = list(comments) if comments is not None else self._fetch_comments(post)
 
         metadata = {"username": post.owner_username, "caption": post.caption or "",
                     "top_comments": top_comments}
@@ -350,12 +364,12 @@ class Downloader:
             except OSError as exc:
                 print(f"  [order] Could not set mtime on {f.name}: {exc}", file=sys.stderr)
 
-    def _process_post(self, post, folder: str | None) -> Path:
+    def _process_post(self, post, folder: str | None, comments: tuple[dict, ...] | None = None) -> Path:
         """The whole per-post pipeline after the post is fetched. Returns the folder it landed in."""
         folder = folder or post.owner_username
         target_dir = self.settings.output_dir / folder
         self.loader.download_post(post, target=folder)
-        self._save_metadata(post, target_dir / f"{post.owner_username}_{post.shortcode}.txt")
+        self._save_metadata(post, target_dir / f"{post.owner_username}_{post.shortcode}.txt", comments)
         self._snapshot(post, target_dir)
         self._carousel(post, target_dir)
         return target_dir
@@ -414,7 +428,7 @@ class Downloader:
                 fetched_any = True
                 try:
                     post = ref.fetch()
-                    target = self._process_post(post, folder)
+                    target = self._process_post(post, folder, ref.comments)
                     counts["downloaded"] += 1
                     self._stamp_download_order(target, post, order_ts + counts["downloaded"])
                     self._log("downloaded", ref.shortcode, owner=post.owner_username, folder=target.name)
@@ -433,7 +447,7 @@ class Downloader:
                     status = "failed"
                     # A deleted post is just a 404; anything else failing back to back usually means
                     # Instagram is throttling us, and carrying on makes it worse.
-                    if not isinstance(exc, instaloader.QueryReturnedNotFoundException):
+                    if not isinstance(exc, (instaloader.QueryReturnedNotFoundException, PostUnavailable)):
                         consecutive_failures += 1
                     if consecutive_failures >= self.settings.max_consecutive_failures:
                         reason = f"{consecutive_failures} posts failed in a row (last: {last_error})"

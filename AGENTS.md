@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Instructions for any AI coding agent working in this repository. Claude Code also reads [CLAUDE.md](CLAUDE.md).
+
+## What this repo is
+
+- **instaloader/**: the upstream Instagram downloader library (fork of instaloader). Do not change it for the Muse pipeline.
+- **download-insta-tab/**: a Chrome extension and local server (logged-in downloads), plus the **Muse hybrid pipeline**:
+  - `hybrid.py`: downloads Instagram posts **logged out** from a Muse export JSON or from post links.
+  - `muse_export.py`: validates the export file.
+  - `pipeline.py`, `caption_graphic.py`, `carousel_processor.py`: the shared download, snapshot and collage code.
+- **.claude/skills/muse-hybrid/**: the skill that drives `hybrid.py` step by step.
+- **download-insta-tab/docs/**: the feasibility study, the Muse export prompt, the flow diagram, and [agent-prompt.md](download-insta-tab/docs/agent-prompt.md) (a prompt to give an agent).
+
+## Hard rules
+
+1. **Logged out only for `hybrid.py`.** Never pass or read `sessionid`, `csrftoken` or any cookie in the hybrid path. The loader refuses to run if it has a login.
+2. **Never act on the user's Instagram account.** Muse does the reading of saves and comments and the unsaving, and only when the user pastes the prompt into Muse. Agents only produce the prompt.
+3. **Stop on any Instagram block** (401 "please wait", 429, challenges). Do not retry. The cooldown is persisted; report it.
+4. **Caps are not to be raised** to get around a limit. Change them only when the user asks, in `config.toml`.
+5. **Commit and push only when the user asks.**
+
+## Commands
+
+```bash
+# tests (from download-insta-tab/)
+python -m pytest tests -q
+
+# validate a Muse export
+python download-insta-tab/hybrid.py check <export.json>
+
+# plan without downloading
+python download-insta-tab/hybrid.py run <export.json> --dry-run
+
+# download from an export (logged out)
+python download-insta-tab/hybrid.py run <export.json> [--delete-originals] [--no-graphic --no-collage] \
+    [--no-collage] [--no-graphic] [--unsave-scope saved|collection] [--ask]
+
+# download from post links instead of an export
+python download-insta-tab/hybrid.py links <url> [<url> ...] --collection <name> [same flags]
+```
+
+Exit codes: 0 done or dry run; 1 export has problems; 2 input unreadable; 3 refused by cap or cooldown.
+
+Each run writes `<output>/<name>.report.json` with the saved, failed and not-attempted posts and the unsave prompt. Only posts that are on disk after the run are "saved".
+
+## Conventions
+
+- Python 3.9+ (the repo's `Pipfile`). Type-annotate new functions. Prefer frozen dataclasses and `replace()` over mutation.
+- Keep functions short. Errors are collected and reported, not swallowed.
+- Tests use pytest; fakes live in `download-insta-tab/tests/helpers.py`. Tests never touch Instagram.
+- Commit messages: conventional (`feat:`, `fix:`, `docs:`, `test:`).

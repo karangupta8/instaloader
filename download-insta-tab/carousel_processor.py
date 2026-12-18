@@ -221,123 +221,39 @@ def _has_audio(path: Path) -> bool:
 
 # ── Video concatenation ────────────────────────────────────────────────────
 
-def _build_video_concat(slides: list[SlideInfo], out_path: Path, cell_size: int = 640) -> Path:
-    n = len(slides)
+STILL_SECONDS = 3.0  # how long a photo stays on screen inside a video sequence
+
+
+def _build_sequence(slides: list[SlideInfo], out_path: Path, cell_size: int = 640) -> Path:
+    """One video that plays the slides one after another, in order, each with its own sound.
+    Video slides keep their length and audio; photos become still clips of STILL_SECONDS (silent)."""
     inputs: list[str] = []
-    for slide in slides:
-        inputs += ["-i", str(slide.path)]
-
-    has_audio = [_has_audio(slide.path) for slide in slides]  # one ffprobe per slide
-    any_audio = any(has_audio)
-
-    filter_parts: list[str] = []
-    for i in range(n):
-        filter_parts.append(
+    filters: list[str] = []
+    labels: list[str] = []
+    for i, slide in enumerate(slides):
+        if slide.is_video:
+            inputs += ["-i", str(slide.path)]
+            length = _get_video_duration(slide.path)
+        else:
+            inputs += ["-loop", "1", "-t", f"{STILL_SECONDS}", "-i", str(slide.path)]
+            length = STILL_SECONDS
+        filters.append(
             f"[{i}:v]scale={cell_size}:{cell_size}:force_original_aspect_ratio=decrease,"
             f"pad={cell_size}:{cell_size}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1[v{i}];"
         )
-        if any_audio:
-            if has_audio[i]:
-                filter_parts.append(
-                    f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}];"
-                )
-            else:
-                dur = _get_video_duration(slides[i].path)
-                filter_parts.append(
-                    f"anullsrc=r=44100:cl=stereo,atrim=duration={dur:.2f}[a{i}];"
-                )
-
-    v_labels = "".join(f"[v{i}]" for i in range(n))
-    filter_parts.append(f"{v_labels}concat=n={n}:v=1:a=0[outv];")
-    
-    if any_audio:
-        a_labels = "".join(f"[a{i}]" for i in range(n))
-        filter_parts.append(f"{a_labels}concat=n={n}:v=0:a=1[outa]")
-        maps = ["-map", "[outv]", "-map", "[outa]"]
-    else:
-        maps = ["-map", "[outv]"]
-
-    _run_ffmpeg([
-        "ffmpeg", "-y", *inputs,
-        "-filter_complex", " ".join(filter_parts),
-        *maps,
-        "-c:v", "libx264", "-crf", "23", "-preset", "fast",
-        *(["-c:a", "aac", "-b:a", "128k"] if any_audio else []),
-        "-movflags", "+faststart", str(out_path),
-    ])
-    return out_path
-
-
-# ── Mixed grid (images + videos) ──────────────────────────────────────────
-
-def _build_xstack_layout(cols: int, rows: int, cell_size: int) -> str:
-    positions: list[str] = []
-    for idx in range(cols * rows):
-        col = idx % cols
-        row = idx // cols
-        positions.append(f"{col * cell_size}_{row * cell_size}")
-    return "|".join(positions)
-
-
-def _build_mixed_grid(
-    slides: list[SlideInfo], out_path: Path, cell_size: int = 640, max_dur: float = 0,
-) -> Path:
-    n = len(slides)
-    cols, rows = _grid_dims(n)
-
-    if max_dur <= 0:
-        durations = []
-        for s in slides:
-            if s.is_video:
-                try:
-                    durations.append(_get_video_duration(s.path))
-                except CarouselProcessingError:
-                    logger.warning(f"Could not determine duration of {s.path}")
-        if not durations:
-            raise CarouselProcessingError("No video durations found for mixed grid")
-        max_dur = max(durations)
-
-    inputs: list[str] = []
-    for slide in slides:
-        if slide.is_video:
-            inputs += ["-i", str(slide.path)]
-        else:
-            inputs += ["-loop", "1", "-i", str(slide.path)]
-
-    filter_parts: list[str] = []
-    for i, slide in enumerate(slides):
-        if slide.is_video:
-            filter_parts.append(
-                f"[{i}:v]scale={cell_size}:{cell_size}:force_original_aspect_ratio=decrease,"
-                f"pad={cell_size}:{cell_size}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1[v{i}];"
-            )
-        else:
-            filter_parts.append(
-                f"[{i}:v]scale={cell_size}:{cell_size}:force_original_aspect_ratio=decrease,"
-                f"pad={cell_size}:{cell_size}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,"
-                f"trim=duration={max_dur:.2f}[v{i}];"
-            )
-
-    layout = _build_xstack_layout(cols, rows, cell_size)
-    v_labels = "".join(f"[v{i}]" for i in range(n))
-    filter_parts.append(f"{v_labels}xstack=inputs={n}:layout={layout}:fill=black[outv];")
-
-    audio_inputs: list[str] = []
-    for i, slide in enumerate(slides):
         if slide.is_video and _has_audio(slide.path):
-            filter_parts.append(
-                f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}];"
+            filters.append(
+                f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"atrim=duration={length:.3f},apad=whole_dur={length:.3f}[a{i}];"
             )
         else:
-            filter_parts.append(
-                f"anullsrc=r=44100:cl=stereo,atrim=duration={max_dur:.2f}[a{i}];"
-            )
-        audio_inputs.append(f"[a{i}]")
-    filter_parts.append(f"{''.join(audio_inputs)}amix=inputs={n}:duration=longest[outa]")
+            filters.append(f"anullsrc=r=44100:cl=stereo,atrim=duration={length:.3f}[a{i}];")
+        labels.append(f"[v{i}][a{i}]")
+    filters.append(f"{''.join(labels)}concat=n={len(slides)}:v=1:a=1[outv][outa]")
 
     _run_ffmpeg([
         "ffmpeg", "-y", *inputs,
-        "-filter_complex", " ".join(filter_parts),
+        "-filter_complex", " ".join(filters),
         "-map", "[outv]", "-map", "[outa]",
         "-c:v", "libx264", "-crf", "23", "-preset", "fast",
         "-c:a", "aac", "-b:a", "128k",
@@ -422,7 +338,6 @@ def process_carousel_files(
             )
         return None
 
-    has_images = any(not s.is_video for s in slides)
     has_videos = any(s.is_video for s in slides)
 
     # ffmpeg check for video/mixed
@@ -450,21 +365,15 @@ def process_carousel_files(
     out_path_mp4 = target_dir / f"{stem}.mp4"
 
     if not has_videos:
-        # Images only
+        # Photos only: a collage grid
         if out_path_jpg.exists():
             return out_path_jpg
         composite = _build_image_collage(slides, out_path_jpg, cell_size)
-    elif not has_images:
-        # Videos only
-        if out_path_mp4.exists():
-            return out_path_mp4
-        composite = _build_video_concat(slides, out_path_mp4, cell_size)
     else:
-        # Mixed
+        # Any video (video-only or mixed): one sequence with each clip's own sound
         if out_path_mp4.exists():
             return out_path_mp4
-        max_dur = max(_get_video_duration(s.path) for s in slides if s.is_video)
-        composite = _build_mixed_grid(slides, out_path_mp4, cell_size, max_dur=max_dur)
+        composite = _build_sequence(slides, out_path_mp4, cell_size)
 
     _retire_slides(slides, keep_slides=keep_slides, move_to=move_to)
     _rename_companion_txt(target_dir, shortcode, composite)

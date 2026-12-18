@@ -1,54 +1,51 @@
 # Muse → download → unsave: the loop
 
+The diagram is also in [muse-pipeline-flow.mmd](muse-pipeline-flow.mmd). It parses with mermaid 11. If it doesn't render in your viewer, paste that file into https://mermaid.live. The text version below always works.
+
 ```mermaid
 flowchart TD
-    A["1. You pick a collection<br/>(or 'All saved') + batch size"] --> B["2. Send export prompt to Muse<br/>oldest first, with SKIP list"]
-    B --> C["3. Muse writes JSON to Drive<br/>muse-export/1"]
-    C --> D["4. Agent runs hybrid.py run file.json<br/>asks you the options"]
-    D --> E{"Validate JSON"}
-    E -- "bad / paraphrased / wrong order" --> B
-    E -- ok --> F["5. Logged-out download per post<br/>no cookies, paced, capped"]
-    F --> G["6. Snapshot / collage<br/>per your options"]
-    G --> H["7. Report"]
-    H --> I["Saved OK: links + files verified on disk"]
-    H --> J["Not saved: needs login / deleted / throttled"]
-    I --> K["8. Generated 'unsave these' prompt<br/>you paste into Muse"]
-    J --> L["Added to SKIP list for next batch"]
-    K --> M["9. Muse unsaves<br/>you approve"]
-    M --> B
-    L --> B
-    F -- "401 / 429" --> N["Stop + cooldown<br/>resume later"]
+    A[Pick collection and batch size and send the export prompt to Muse] --> B[Muse writes export JSON to Drive]
+    B --> C[hybrid.py check]
+    C -->|errors| D[Re-ask Muse with the listed errors]
+    D --> B
+    C -->|ok| E[hybrid.py run]
+    E --> F[Logged-out download per post]
+    F -->|Instagram block 401 or 429| G[Stop and cool down]
+    F --> H[Report: saved and failed]
+    H -->|failed posts| I[Add their shortcodes to SKIP in the next prompt]
+    H -->|saved posts| J[Paste the unsave prompt into Muse]
+    I --> A
+    J --> A
 ```
 
-## Steps
+## Text version
 
-1. **Pick** the collection and batch size (start with 25).
-2. **Prompt Muse** ([muse-export-prompt.md](muse-export-prompt.md)): oldest save first; `SKIP` = shortcodes that failed before.
-3. **Muse writes** `insta-exports/<collection>_<date>_<range>.json` to Drive.
-4. **Agent runs** `hybrid.py run <file>`; no Muse needed from here on, no session cookies used.
-5. **Validate**: schema, oldest-first order, no duplicates, no `…` or narration in text, captions compared with the logged-out fetch. Bad batch: nothing is downloaded, you get a re-ask line.
-6. **Download** each post logged-out; skip ones already on disk.
-7. **Post-process** per your options.
-8. **Report**: saved OK, not saved (with reason), and the unsave prompt.
-9. **Unsave in Muse**: paste the prompt, approve.
-10. **Repeat** from step 2. The next export starts at "1" again, since the downloaded posts are gone.
+1. Pick the collection and batch size (start with 25). Send the export prompt to Muse, with `SKIP` set to any shortcodes that failed last time.
+2. Muse writes `<collection>_<date>_<range>.json` to Drive.
+3. `hybrid.py check <file>`. If there are errors, send the listed lines back to Muse and go to step 2.
+4. `hybrid.py run <file>`. Logged out: no session cookie is read or sent.
+5. The report lists saved, failed and not-attempted posts. Saved means the file is on disk.
+6. Paste the unsave prompt from the report into Muse. Failed posts go into `SKIP` for next time.
+7. Repeat from step 1.
 
-## Options (asked up front when run by an agent; flags otherwise)
+If Instagram pushes back (401 or 429), the run stops, a cooldown starts, and the rest waits for the next run.
+
+## Options
 
 | Option | Flag | Default |
 |---|---|---|
-| Keep only the final snapshot (delete originals) | `--delete-originals` | ask |
-| Raw media + `.txt` only, no graphics | `--no-post-process` | ask |
-| Skip carousel collage | `--no-collage` | off |
-| Skip caption graphic | `--no-graphic` | off |
-| Output folder | `--output` | config |
-| Pacing / caps / cooldown | `--post-delay`, `--max-batch`, `--daily-cap`, `--cooldown-minutes` | config (60/day, 25/batch) |
-| Dry run: validate + print plan only | `--dry-run` | off |
+| Keep only the final snapshot | `--delete-originals` | off |
+| Raw media and `.txt` only, no graphics | `--no-post-process` | off |
+| Skip the carousel collage | `--no-collage` | off |
+| Skip the caption graphic | `--no-graphic` | off |
+| What the unsave prompt removes | `--unsave-scope saved` or `collection` | saved |
+| Print the plan only | `--dry-run` | off |
+| Caps, pacing, cooldown | `config.toml` | 25 per batch, 60 a day, 120 min cooldown |
 
-## Rules that make it safe
+## Rules
 
-- **Unsave only what is verified on disk.** A post is "saved OK" only if its output file exists and is non-empty.
-- **Failures never get unsaved.** They go to `SKIP` so they don't block the front of the queue.
-- **Stop on the first 401/429**, cool down, and carry on with the same file later (already-downloaded posts are skipped).
-- **Muse permissions:** export runs read-only; switch Instagram to allow actions only for the unsave step.
-- **Every run appends to `downloads.jsonl`**: your receipt for what was fetched and when.
+- **Unsave only what is on disk.** A post counts as saved only if its file exists after the run.
+- **Failures never get unsaved.** They go into `SKIP` so they come back next time.
+- **Stop on the first 401 or 429**, then cool down. Downloaded posts are skipped on the next run.
+- **Muse stays read-only for exports.** Allow actions only for the unsave step.
+- **Every run is logged** to `downloads.jsonl`, and the report is saved next to it as `<export name>.report.json`.
