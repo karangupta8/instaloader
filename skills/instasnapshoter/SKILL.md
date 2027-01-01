@@ -1,11 +1,11 @@
 ---
 name: instasnapshoter
-description: Archive Instagram saved posts, logged out. Reads a Muse export JSON or a list of post links, downloads the posts, builds caption snapshots, carousel collages and sequence videos, and produces the unsave prompt to paste back into Muse. Use when the user has a Muse export, gives Instagram post links to save, asks to run the Muse pipeline or export, asks to format or snapshot saved posts, or asks to unsave them.
+description: Archive Instagram saved posts, logged out. Reads a Muse export JSON or a list of post links, downloads the posts, builds caption snapshots, carousel collages and sequence videos, and reminds the user to unsave the saved posts manually. Use when the user has a Muse export, gives Instagram post links to save, asks to run the Muse pipeline or export, or asks to format or snapshot saved posts.
 ---
 
 # Instasnapshoter
 
-Archive Instagram saved posts: download them logged out, format them, then produce the unsave prompt.
+Archive Instagram saved posts: download them logged out, format them, then remind the user to unsave them manually.
 
 ## Inputs: take what the user gives
 
@@ -33,8 +33,8 @@ Run every command from the repo root (the folder that holds `download-insta-tab/
 ## Never
 
 - Never pass `--sessionid` or `--csrftoken`, or read cookies from anywhere. `hybrid.py` has no login path and refuses a loader that has one.
-- Never run the Muse steps yourself. The user sends the export prompt and pastes the unsave prompt into Muse.
-- Never unsave anything directly. The output is a prompt for the user to paste.
+- Never run the Muse steps yourself. The user sends the export prompt to Muse.
+- Never unsave anything directly. Muse cannot unsave posts — just remind the user to unsave the saved posts manually.
 - Never retry after an Instagram block (401 or 429). The run stops and starts a cooldown. Report it and stop.
 
 ## Steps
@@ -63,7 +63,7 @@ Run every command from the repo root (the folder that holds `download-insta-tab/
    - counts: saved, failed, not attempted, unavailable;
    - each failed post and its reason;
    - whether the run stopped early (block or cooldown), and when the next run can start;
-   - the unsave prompt, in a code block, to paste into Muse.
+   - a short reminder for the user to unsave the saved posts manually (do not generate a Muse unsave prompt, since Muse cannot unsave).
 
 6. **Delete the processed export JSON.** Once the run and report are complete (no unresolved check errors), delete the processed `<export.json>` file (send it to the Recycle Bin so it can still be recovered if needed) to avoid clutter, accumulation, or confusion on future runs. Optionally remove `downloads.jsonl` and `*.report.json` from the output folders if the user wants clean media-only folders.
 
@@ -71,7 +71,7 @@ Run every command from the repo root (the folder that holds `download-insta-tab/
    - Rename and move the file into `<output>/<Collection Name>/<owner_username>_<shortcode>.<ext>`.
    - Write `<owner_username>_<shortcode>.txt` as JSON containing `shortcode`, `owner_username`, `url`, `caption`, and `comments` / `top_comments` from the export JSON.
    - Run `carousel_processor._apply_graphic(path, make_graphic=True, delete_originals=True)` (or `process_carousel_files(..., max_seconds=0, keep_slides=False, delete_originals=True)` for carousels over the length limit) so only the final `*_snapshot.<ext>` (or `*_carousel_snapshot.<ext>`) remains.
-   - Include the processed post's URL in the Muse unsave prompt.
+   - Remind the user to unsave the processed post manually.
 
 8. **Next batch.** Suggest the next export prompt, with `SKIP` set to the failed shortcodes and the next range. Ordering is oldest save first. Use `--output "<parent_dir>"` directly (do not append the collection name to `--output`, as `hybrid.py` creates the `<Collection Name>` subfolder automatically). When writing a Muse export prompt, use the exact `muse-export/1` keys: `owner_username`, `top_comments`, and comment `username`.
 
