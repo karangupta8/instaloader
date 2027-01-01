@@ -114,7 +114,7 @@ class Settings:
     daily_cap: int = 100                           # most posts downloaded per rolling 24h (0 = off)
     cooldown_seconds: int = 120 * 60               # refuse downloads this long after Instagram pushes back
     max_consecutive_failures: int = 2              # stop (and cool down) after this many failed posts in a row
-    max_process_seconds: float = 180.0             # longer videos keep their raw file, no graphic/collage (0 = no limit)
+    max_process_seconds: float = 0.0               # 0 = no limit (always merge carousels & build snapshots)
 
 
 @dataclass(frozen=True)

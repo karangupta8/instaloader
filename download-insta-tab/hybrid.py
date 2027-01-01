@@ -50,7 +50,7 @@ class RunOptions:
     max_batch: int = 25
     daily_cap: int = 60
     cooldown_minutes: int = 120
-    max_process_seconds: float = 180.0  # longer videos keep their raw file only
+    max_process_seconds: float = 0.0  # 0 = no limit (always merge carousels & build snapshots)
     dry_run: bool = False
     unsave_scope: str = "saved"
 
