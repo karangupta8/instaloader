@@ -65,7 +65,15 @@ Run every command from the repo root (the folder that holds `download-insta-tab/
    - whether the run stopped early (block or cooldown), and when the next run can start;
    - the unsave prompt, in a code block, to paste into Muse.
 
-6. **Next batch.** Suggest the next export prompt, with `SKIP` set to the failed shortcodes and the next range. Ordering is oldest save first.
+6. **Delete the processed export JSON.** Once the run and report are complete (no unresolved check errors), delete the processed `<export.json>` file (send it to the Recycle Bin so it can still be recovered if needed) to avoid clutter, accumulation, or confusion on future runs. Optionally remove `downloads.jsonl` and `*.report.json` from the output folders if the user wants clean media-only folders.
+
+7. **Manual download fallback.** When a post fails because it needs a login (private or age-gated) and the user manually downloads the media file and says to process it:
+   - Rename and move the file into `<output>/<Collection Name>/<owner_username>_<shortcode>.<ext>`.
+   - Write `<owner_username>_<shortcode>.txt` as JSON containing `shortcode`, `owner_username`, `url`, `caption`, and `comments` / `top_comments` from the export JSON.
+   - Run `carousel_processor._apply_graphic(path, make_graphic=True, delete_originals=True)` (or `process_carousel_files(..., max_seconds=0, keep_slides=False, delete_originals=True)` for carousels over the length limit) so only the final `*_snapshot.<ext>` (or `*_carousel_snapshot.<ext>`) remains.
+   - Include the processed post's URL in the Muse unsave prompt.
+
+8. **Next batch.** Suggest the next export prompt, with `SKIP` set to the failed shortcodes and the next range. Ordering is oldest save first. Use `--output "<parent_dir>"` directly (do not append the collection name to `--output`, as `hybrid.py` creates the `<Collection Name>` subfolder automatically). When writing a Muse export prompt, use the exact `muse-export/1` keys: `owner_username`, `top_comments`, and comment `username`.
 
 ## Flags
 
